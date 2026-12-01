@@ -62,6 +62,7 @@
     function openModal() {
         $overlay.fadeIn(160);
         $('body').css('overflow', 'hidden');
+        $('#wcfm-ai-apply-msg').hide();
         populateAutoFields();
     }
 
@@ -78,19 +79,28 @@
         var name = $('[name="pro_title"]').val() || '';
         $('#wai_product_name').val(name);
 
-        // Categories — checked checkboxes
         var cats = [];
-        $('[name="product_cat[]"]:checked').each(function () {
-            var label = $('label[for="' + $(this).attr('id') + '"]').text().trim();
+        $('input[name="product_cats[]"]:checked').each(function () {
+            var label = categoryLabel($(this));
             if (label) cats.push(label);
         });
-        // Fallback: select element
         if (!cats.length) {
-            $('[name="product_cat[]"] option:selected').each(function () {
+            $('select[name="product_cats[]"] option:selected').each(function () {
                 cats.push($(this).text().trim());
             });
         }
         $('#wai_category').val(cats.join(', '));
+    }
+
+    // WCFM renders each category as <label class="selectit"><input/><span>Name</span></label>.
+    function categoryLabel($checkbox) {
+        var text = $checkbox.siblings('span').first().text() || $checkbox.closest('label').text();
+        return $.trim(text);
+    }
+
+    function normalize(s) {
+        return $.trim(String(s)).toLowerCase()
+            .normalize('NFD').replace(/[̀-ͯ]/g, '');
     }
 
     /* ------------------------------------------------------------------ */
@@ -120,6 +130,7 @@
     /* ------------------------------------------------------------------ */
     function doGenerate() {
         hideError();
+        $('#wcfm-ai-apply-msg').hide();
         var data = collect();
 
         if (!data.product_name) {
@@ -199,9 +210,15 @@
             }
         });
 
-        setField('description', html);
-        applySEO();
-        closeModal();
+        var report = applyBaseFields();
+        if (html) {
+            setField('description', html);
+            report.filled.push('Descripción');
+        }
+        if (applySEO()) {
+            report.filled.push('SEO');
+        }
+        showApplyResult(report);
     }
 
     function applyExcerpt() {
@@ -209,8 +226,90 @@
         // Take first 2 sentences
         var match = text.match(/[^.!?]*[.!?](\s[^.!?]*[.!?])?/);
         var short = match ? match[0].trim() : text.substring(0, 200);
-        setField('excerpt', short);
-        closeModal();
+        var report = applyBaseFields();
+        if (short) {
+            setField('excerpt', short);
+            report.filled.push('Descripción corta');
+        }
+        showApplyResult(report);
+    }
+
+    function applyBaseFields() {
+        var report = { filled: [], missingCats: [] };
+
+        var name = $('#wai_product_name').val().trim();
+        var $title = $('#pro_title, [name="pro_title"]').first();
+        if (name && $title.length) {
+            $title.val(name).trigger('input').trigger('change');
+            report.filled.push('Nombre');
+        }
+
+        var wanted = $('#wai_category').val().split(',')
+            .map(function (c) { return $.trim(c); })
+            .filter(Boolean);
+        if (wanted.length) {
+            var applied = applyCategories(wanted);
+            if (applied.matched) {
+                report.filled.push('Categorías');
+            }
+            report.missingCats = applied.missing;
+        }
+
+        return report;
+    }
+
+    // Only matches categories that already exist in the form; never creates terms.
+    function applyCategories(wanted) {
+        var pending = {};
+        wanted.forEach(function (c) { pending[normalize(c)] = c; });
+        var matched = 0;
+
+        $('input[name="product_cats[]"]').each(function () {
+            var key = normalize(categoryLabel($(this)));
+            if (pending[key] !== undefined) {
+                if (!this.checked) {
+                    $(this).prop('checked', true).trigger('change');
+                }
+                delete pending[key];
+                matched++;
+            }
+        });
+
+        var $select = $('select[name="product_cats[]"]');
+        if ($select.length) {
+            var changed = false;
+            $select.find('option').each(function () {
+                var key = normalize($(this).text());
+                if (pending[key] !== undefined) {
+                    if (!this.selected) {
+                        this.selected = true;
+                        changed = true;
+                    }
+                    delete pending[key];
+                    matched++;
+                }
+            });
+            if (changed) {
+                $select.trigger('change');
+            }
+        }
+
+        return { matched: matched, missing: Object.keys(pending).map(function (k) { return pending[k]; }) };
+    }
+
+    function showApplyResult(report) {
+        hideError();
+        var $msg = $('#wcfm-ai-apply-msg');
+        if (!report.filled.length) {
+            $msg.removeClass('is-success').addClass('is-warning')
+                .text('No se llenó ningún campo: no hay contenido generado para aplicar.').show();
+            return;
+        }
+        var text = '✓ Campos llenados en el formulario: ' + report.filled.join(', ') + '.';
+        if (report.missingCats.length) {
+            text += ' Estas categorías no existen en la tienda y no se marcaron: ' + report.missingCats.join(', ') + '.';
+        }
+        $msg.removeClass('is-warning').addClass('is-success').text(text).show();
     }
 
     /* ------------------------------------------------------------------ */
@@ -244,6 +343,9 @@
         // RankMath
         $('#rank-math-title').val(titulo).trigger('input');
         $('#rank-math-description').val(meta).trigger('input');
+
+        return !!(titulo || meta || kw) &&
+            $('#yoast_wpseo_title, #rank-math-title').length > 0;
     }
 
     /* ------------------------------------------------------------------ */

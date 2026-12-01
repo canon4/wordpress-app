@@ -279,6 +279,24 @@
     line-height: 1.4;
 }
 
+.wcfm-ai-apply-msg {
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+}
+.wcfm-ai-apply-msg.is-success {
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    color: #1b5e20;
+}
+.wcfm-ai-apply-msg.is-warning {
+    background: #fff8e1;
+    border: 1px solid #ffe082;
+    color: #7a5b00;
+}
+
 /* ---------------------------------------------------------------
    Right column — Results
 --------------------------------------------------------------- */

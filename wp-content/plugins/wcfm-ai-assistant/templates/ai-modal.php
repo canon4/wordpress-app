@@ -154,6 +154,8 @@ $traditions    = isset( $vendor_ctx['traditions'] ) ? $vendor_ctx['traditions'] 
 
                     </div><!-- /tab-panels -->
 
+                    <div id="wcfm-ai-apply-msg" class="wcfm-ai-apply-msg" role="status" aria-live="polite" style="display:none;"></div>
+
                     <!-- Apply row -->
                     <div class="wcfm-ai-apply-row">
                         <button id="wcfm-ai-apply-all-btn" type="button" class="button button-primary">

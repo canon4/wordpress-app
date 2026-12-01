@@ -3,7 +3,7 @@
  * Plugin Name: WCFM AI Assistant — Generador Cultural
  * Plugin URI:  https://example.com/wcfm-ai-assistant
  * Description: Genera descripciones culturales de productos artesanales con IA para vendedores WCFM.
- * Version:     1.2.0
+ * Version:     1.3.0
  * Author:      Diego Canon
  * Requires PHP: 7.4
  * Text Domain: wcfm-ai-assistant
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'WCFM_AI_VERSION', '1.2.0' );
+define( 'WCFM_AI_VERSION', '1.3.0' );
 define( 'WCFM_AI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WCFM_AI_URL', plugin_dir_url( __FILE__ ) );
 
