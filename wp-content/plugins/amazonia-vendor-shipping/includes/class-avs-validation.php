@@ -31,7 +31,7 @@ class AVS_Validation {
 		// Antes de AVS_Checkout (200), que añade las tarifas de Envia.
 		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'remove_unconfigured_free_shipping' ), 100, 2 );
 
-		// Condición: ocultar productos de vendedores con dirección incompleta
+		// Condición: ocultar productos de tiendas que aún no pueden despachar
 		add_filter( 'woocommerce_product_is_visible', array( __CLASS__, 'filter_product_visibility' ), 10, 2 );
 		add_action( 'woocommerce_product_query', array( __CLASS__, 'exclude_incomplete_vendors_from_query' ) );
 
@@ -47,6 +47,62 @@ class AVS_Validation {
 		add_action( 'wcfm_vendor_settings_before_update', array( __CLASS__, 'clear_incomplete_vendors_cache' ) );
 		add_action( 'profile_update', array( __CLASS__, 'clear_incomplete_vendors_cache' ) );
 		add_action( 'user_register', array( __CLASS__, 'clear_incomplete_vendors_cache' ) );
+		// El origen se registra en Envia después de 'wcfm_vendor_settings_before_update'.
+		add_action( 'added_user_meta', array( __CLASS__, 'clear_cache_on_shipping_meta' ), 10, 3 );
+		add_action( 'updated_user_meta', array( __CLASS__, 'clear_cache_on_shipping_meta' ), 10, 3 );
+		add_action( 'deleted_user_meta', array( __CLASS__, 'clear_cache_on_shipping_meta' ), 10, 3 );
+	}
+
+	/**
+	 * Qué le falta a la tienda para poder vender.
+	 *
+	 * @param int $vendor_id
+	 * @return string '' si puede vender, 'address' o 'shipping'.
+	 */
+	public static function get_vendor_missing( $vendor_id ) {
+		$vendor_id = absint( $vendor_id );
+		if ( ! $vendor_id || ( function_exists( 'wcfm_is_vendor' ) && ! wcfm_is_vendor( $vendor_id ) ) ) {
+			return '';
+		}
+		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+			return 'address';
+		}
+		return self::has_shipping_source( $vendor_id ) ? '' : 'shipping';
+	}
+
+	/**
+	 * ¿Hay alguna forma de calcular el envío? Origen en Envia o tarifas propias en WCFM.
+	 *
+	 * @param int $vendor_id
+	 * @return bool
+	 */
+	private static function has_shipping_source( $vendor_id ) {
+		if ( class_exists( 'AVS_Origin' ) && AVS_Origin::get_origin_id( $vendor_id ) ) {
+			return true;
+		}
+
+		// Zona, peso y distancia guardan sus tarifas en otro sitio: no se bloquean.
+		$shipping = get_user_meta( $vendor_id, '_wcfmmp_shipping', true );
+		$type     = ! empty( $shipping['_wcfmmp_user_shipping_type'] ) ? $shipping['_wcfmmp_user_shipping_type'] : 'by_country';
+		if ( 'by_country' !== $type ) {
+			return true;
+		}
+
+		$settings = get_user_meta( $vendor_id, '_wcfmmp_shipping_by_country', true );
+		return self::has_country_or_state_rates( $vendor_id )
+			|| ! empty( $settings['_wcfmmp_shipping_type_price'] );
+	}
+
+	/**
+	 * @param int|array $meta_id
+	 * @param int       $user_id
+	 * @param string    $meta_key
+	 */
+	public static function clear_cache_on_shipping_meta( $meta_id, $user_id, $meta_key ) {
+		$keys = array( '_avs_envia_origin_id', '_wcfmmp_shipping', '_wcfmmp_shipping_by_country', '_wcfmmp_country_rates', '_wcfmmp_state_rates' );
+		if ( in_array( $meta_key, $keys, true ) ) {
+			self::clear_incomplete_vendors_cache();
+		}
 	}
 
 	/**
@@ -117,7 +173,7 @@ class AVS_Validation {
 		}
 
 		$vendor_id = get_post_field( 'post_author', $product_id );
-		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+		if ( '' !== self::get_vendor_missing( $vendor_id ) ) {
 			return false;
 		}
 
@@ -165,7 +221,7 @@ class AVS_Validation {
 
 		$incomplete = array();
 		foreach ( $vendors as $v ) {
-			if ( ! self::is_vendor_address_complete( $v->ID ) ) {
+			if ( '' !== self::get_vendor_missing( $v->ID ) ) {
 				$incomplete[] = (int) $v->ID;
 			}
 		}
@@ -195,7 +251,7 @@ class AVS_Validation {
 		}
 
 		$vendor_id = get_post_field( 'post_author', $product->get_id() );
-		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+		if ( '' !== self::get_vendor_missing( $vendor_id ) ) {
 			return false;
 		}
 
@@ -211,9 +267,9 @@ class AVS_Validation {
 	 */
 	public static function validate_add_to_cart_vendor( $passed, $product_id ) {
 		$vendor_id = get_post_field( 'post_author', $product_id );
-		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+		if ( '' !== self::get_vendor_missing( $vendor_id ) ) {
 			wc_add_notice(
-				__( 'No es posible comprar este producto porque la tienda aún no ha configurado su dirección de envío.', 'amazonia-vendor-shipping' ),
+				__( 'No es posible comprar este producto porque la tienda aún no ha terminado de configurar sus envíos.', 'amazonia-vendor-shipping' ),
 				'error'
 			);
 			return false;
@@ -231,9 +287,9 @@ class AVS_Validation {
 		}
 
 		$vendor_id = get_post_field( 'post_author', $product->get_id() );
-		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+		if ( '' !== self::get_vendor_missing( $vendor_id ) ) {
 			echo '<div class="avs-vendor-incomplete-notice" style="margin:1em 0;padding:12px 16px;background:#fff8e6;border:1px solid #ffeeba;border-radius:6px;color:#856404;font-size:0.95em;">';
-			echo esc_html__( 'Este producto no está disponible temporalmente mientras la tienda finaliza la configuración de su dirección de envío.', 'amazonia-vendor-shipping' );
+			echo esc_html__( 'Este producto no está disponible temporalmente mientras la tienda finaliza la configuración de sus envíos.', 'amazonia-vendor-shipping' );
 			echo '</div>';
 		}
 	}
@@ -247,12 +303,17 @@ class AVS_Validation {
 		}
 
 		$vendor_id = apply_filters( 'wcfm_current_vendor_id', get_current_user_id() );
-		if ( ! self::is_vendor_address_complete( $vendor_id ) ) {
+		$missing = self::get_vendor_missing( $vendor_id );
+		if ( '' !== $missing ) {
 			$settings_url = function_exists( 'get_wcfm_settings_url' ) ? get_wcfm_settings_url() : admin_url( 'admin.php?page=wcfm-settings' );
 			echo '<div class="wcfm-message wcfm-error" style="display:block;margin:15px 0;background:#fff3cd;border-left:5px solid #ffc107;color:#856404;padding:14px 18px;border-radius:4px;font-size:14px;">';
 			echo '<strong>' . esc_html__( '⚠️ Atención:', 'amazonia-vendor-shipping' ) . '</strong> ';
-			echo esc_html__( 'Tus productos están ocultos al público y no pueden ser comprados porque aún no has completado la dirección de tu tienda (calle, ciudad, departamento y país).', 'amazonia-vendor-shipping' ) . ' ';
-			echo '<a href="' . esc_url( $settings_url ) . '" style="text-decoration:underline;font-weight:bold;color:#533f03;">' . esc_html__( 'Haz clic aquí para completarla en Ajustes', 'amazonia-vendor-shipping' ) . ' &rarr;</a>';
+			echo esc_html(
+				'address' === $missing
+					? __( 'Tus productos están ocultos al público y no pueden ser comprados porque aún no has completado la dirección de tu tienda (calle, ciudad, departamento y país).', 'amazonia-vendor-shipping' )
+					: __( 'Tus productos están ocultos al público y no pueden ser comprados porque falta configurar el envío: en Ajustes, pestaña de envío, pulsa "Sincronizar con Envia" o escribe tus tarifas.', 'amazonia-vendor-shipping' )
+			) . ' ';
+			echo '<a href="' . esc_url( $settings_url ) . '" style="text-decoration:underline;font-weight:bold;color:#533f03;">' . esc_html__( 'Haz clic aquí para completarlo en Ajustes', 'amazonia-vendor-shipping' ) . ' &rarr;</a>';
 			echo '</div>';
 		}
 	}
