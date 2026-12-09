@@ -24,6 +24,17 @@ function get_user_meta( $user_id, $key, $single = false ) {
 function absint( $n ) {
 	return abs( (int) $n );
 }
+function delete_transient( $key ) {
+	$GLOBALS['cleared'] = $key;
+}
+class AVS_Origin {
+	public static function is_complete( $id ) {
+		return ! empty( $GLOBALS['meta'][ $id ]['address_ok'] );
+	}
+	public static function get_origin_id( $id ) {
+		return get_user_meta( $id, '_avs_envia_origin_id', true );
+	}
+}
 class Fake_Rate {
 	private $cost;
 	public function __construct( $cost ) {
@@ -136,6 +147,35 @@ foreach ( $cases as $case ) {
 	if ( isset( $out[ $by_country ] ) !== $kept || ! isset( $out['local_pickup:1'] ) ) {
 		$fails[] = "Tarifas: {$label}.";
 	}
+}
+
+// 6. Quién puede vender: dirección y además origen en Envia o tarifas
+$zone = array( '_wcfmmp_user_shipping_type' => 'by_zone' );
+$GLOBALS['meta'] = array(
+	101 => array(),
+	102 => array( 'address_ok' => true ),
+	103 => array( 'address_ok' => true, '_avs_envia_origin_id' => '999' ),
+	104 => array( 'address_ok' => true, '_wcfmmp_country_rates' => array( 'CO' => '0' ) ),
+	105 => array( 'address_ok' => true, '_wcfmmp_shipping_by_country' => array( '_wcfmmp_shipping_type_price' => '8000' ) ),
+	106 => array( 'address_ok' => true, '_wcfmmp_shipping' => $zone ),
+	107 => array( '_avs_envia_origin_id' => '999' ),
+);
+$expected = array( 101 => 'address', 102 => 'shipping', 103 => '', 104 => '', 105 => '', 106 => '', 107 => 'address' );
+foreach ( $expected as $id => $want ) {
+	$got = AVS_Validation::get_vendor_missing( $id );
+	if ( $got !== $want ) {
+		$fails[] = "Vendedor {$id}: se esperaba '{$want}' y devolvió '{$got}'.";
+	}
+}
+
+$GLOBALS['cleared'] = '';
+AVS_Validation::clear_cache_on_shipping_meta( 1, 102, 'nickname' );
+if ( '' !== $GLOBALS['cleared'] ) {
+	$fails[] = 'Una meta ajena no debe limpiar la caché.';
+}
+AVS_Validation::clear_cache_on_shipping_meta( 1, 102, '_avs_envia_origin_id' );
+if ( 'avs_incomplete_vendor_ids' !== $GLOBALS['cleared'] ) {
+	$fails[] = 'Registrar el origen debe limpiar la caché.';
 }
 
 if ( empty( $fails ) ) {
