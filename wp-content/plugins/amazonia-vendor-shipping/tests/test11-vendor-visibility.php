@@ -16,6 +16,24 @@ require_once __DIR__ . '/../includes/class-avs-validation.php';
 
 $fails = array();
 
+// Dobles mínimos de WordPress: los metadatos salen de $GLOBALS['meta'].
+$GLOBALS['meta'] = array();
+function get_user_meta( $user_id, $key, $single = false ) {
+	return isset( $GLOBALS['meta'][ $user_id ][ $key ] ) ? $GLOBALS['meta'][ $user_id ][ $key ] : '';
+}
+function absint( $n ) {
+	return abs( (int) $n );
+}
+class Fake_Rate {
+	private $cost;
+	public function __construct( $cost ) {
+		$this->cost = $cost;
+	}
+	public function get_cost() {
+		return $this->cost;
+	}
+}
+
 // 1. Verificar métodos en AVS_Validation
 $expected_methods = array(
 	'is_vendor_address_complete',
@@ -79,6 +97,45 @@ if ( ! avs_vendor_address_complete( $complete_addr ) ) {
 
 if ( avs_vendor_address_complete( $incomplete_addr ) ) {
 	$fails[] = "Dirección sin calle no debe ser considerada válida.";
+}
+
+// 4. Tarifas por país ausentes: nunca deben llegar a WCFM como texto (TypeError)
+$GLOBALS['meta'] = array(
+	37 => array(),
+	27 => array( '_wcfmmp_country_rates' => array( 'CO' => '0' ) ),
+	28 => array( '_wcfmmp_country_rates' => '' ),
+	29 => array( '_wcfmmp_state_rates' => array( 'CO' => array( 'CO-AMA' => '0' ) ) ),
+	31 => array( '_wcfmmp_shipping_by_country' => array( '_free_shipping_amount' => '100000' ) ),
+);
+foreach ( array( 37, 28 ) as $id ) {
+	if ( array( array() ) !== AVS_Validation::fix_wcfm_country_rates_type_error( null, $id, '_wcfmmp_country_rates', true ) ) {
+		$fails[] = "Vendedor {$id} sin tarifas debe recibir una lista vacía.";
+	}
+}
+if ( null !== AVS_Validation::fix_wcfm_country_rates_type_error( null, 27, '_wcfmmp_country_rates', true ) ) {
+	$fails[] = 'Las tarifas guardadas no deben alterarse.';
+}
+if ( null !== AVS_Validation::fix_wcfm_country_rates_type_error( null, 37, '_otra', true ) ) {
+	$fails[] = 'No debe interceptar otras claves.';
+}
+
+// 5. "Envío gratis" solo si la tienda lo configuró
+$by_country = 'wcfmmp_product_shipping_by_country:1';
+$cases      = array(
+	array( 37, 0, false, 'sin tarifas y costo 0 se quita' ),
+	array( 37, 5000, true, 'con costo se conserva' ),
+	array( 27, 0, true, 'un 0 escrito por la tienda se conserva' ),
+	array( 29, 0, true, 'con tarifa por departamento se conserva' ),
+	array( 31, 0, true, 'con umbral de envío gratis se conserva' ),
+	array( 0, 0, true, 'sin vendedor no se toca' ),
+);
+foreach ( $cases as $case ) {
+	list( $id, $cost, $kept, $label ) = $case;
+	$rates = array( $by_country => new Fake_Rate( $cost ), 'local_pickup:1' => new Fake_Rate( 0 ) );
+	$out   = AVS_Validation::remove_unconfigured_free_shipping( $rates, array( 'vendor_id' => $id ) );
+	if ( isset( $out[ $by_country ] ) !== $kept || ! isset( $out['local_pickup:1'] ) ) {
+		$fails[] = "Tarifas: {$label}.";
+	}
 }
 
 if ( empty( $fails ) ) {
