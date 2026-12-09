@@ -27,6 +27,9 @@ class AVS_Validation {
 
 		// Blindaje defensivo contra bug de TypeError en WCFM shipping by country (PHP 8+)
 		add_filter( 'get_user_metadata', array( __CLASS__, 'fix_wcfm_shipping_by_country_type_error' ), 10, 4 );
+		add_filter( 'get_user_metadata', array( __CLASS__, 'fix_wcfm_country_rates_type_error' ), 10, 4 );
+		// Antes de AVS_Checkout (200), que añade las tarifas de Envia.
+		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'remove_unconfigured_free_shipping' ), 100, 2 );
 
 		// Condición: ocultar productos de vendedores con dirección incompleta
 		add_filter( 'woocommerce_product_is_visible', array( __CLASS__, 'filter_product_visibility' ), 10, 2 );
@@ -285,6 +288,70 @@ class AVS_Validation {
 			}
 		}
 		return $value;
+	}
+
+	/**
+	 * Segundo TypeError del mismo método de WCFM (línea 382): una tienda con envío "por país"
+	 * y sin tarifas guardadas devuelve '' donde WCFM espera una lista.
+	 *
+	 * @param mixed  $value
+	 * @param int    $object_id
+	 * @param string $meta_key
+	 * @param bool   $single
+	 * @return mixed
+	 */
+	public static function fix_wcfm_country_rates_type_error( $value, $object_id, $meta_key, $single = false ) {
+		if ( '_wcfmmp_country_rates' !== $meta_key ) {
+			return $value;
+		}
+
+		if ( function_exists( 'remove_filter' ) ) {
+			remove_filter( 'get_user_metadata', array( __CLASS__, __FUNCTION__ ), 10 );
+		}
+		$raw = get_user_meta( $object_id, $meta_key, true );
+		if ( function_exists( 'add_filter' ) ) {
+			add_filter( 'get_user_metadata', array( __CLASS__, __FUNCTION__ ), 10, 4 );
+		}
+
+		return is_array( $raw ) ? $value : array( array() );
+	}
+
+	/**
+	 * Sin tarifas, WCFM calcula costo 0 y ofrecería "envío gratis" que la tienda nunca
+	 * configuró. Se quita solo en ese caso: un 0 escrito por la tienda se respeta.
+	 *
+	 * @param array $rates   Tarifas del paquete, por id.
+	 * @param array $package Paquete de WooCommerce.
+	 * @return array
+	 */
+	public static function remove_unconfigured_free_shipping( $rates, $package ) {
+		$id        = 'wcfmmp_product_shipping_by_country:1';
+		$vendor_id = isset( $package['vendor_id'] ) ? absint( $package['vendor_id'] ) : 0;
+
+		if ( ! $vendor_id || ! isset( $rates[ $id ] ) || (float) $rates[ $id ]->get_cost() > 0 ) {
+			return $rates;
+		}
+
+		$settings = get_user_meta( $vendor_id, '_wcfmmp_shipping_by_country', true );
+		if ( self::has_country_or_state_rates( $vendor_id ) || ! empty( $settings['_free_shipping_amount'] ) ) {
+			return $rates;
+		}
+
+		unset( $rates[ $id ] );
+		return $rates;
+	}
+
+	/**
+	 * ¿La tienda guardó alguna tarifa por país o por departamento?
+	 *
+	 * @param int $vendor_id
+	 * @return bool
+	 */
+	private static function has_country_or_state_rates( $vendor_id ) {
+		$country = get_user_meta( $vendor_id, '_wcfmmp_country_rates', true );
+		$state   = get_user_meta( $vendor_id, '_wcfmmp_state_rates', true );
+
+		return ( is_array( $country ) && ! empty( $country ) ) || ( is_array( $state ) && ! empty( $state ) );
 	}
 
 	/**
