@@ -42,6 +42,10 @@ class WCFM_AI_Assistant {
         require_once WCFM_AI_PATH . 'includes/class-ai-api.php';
         require_once WCFM_AI_PATH . 'includes/class-admin-settings.php';
         new WCFM_AI_Admin_Settings();
+
+        // Chat IA de compras (ver includes/shopper/).
+        require_once WCFM_AI_PATH . 'includes/shopper/class-shopper.php';
+        AMZ_Shopper::init();
     }
 
     /* ------------------------------------------------------------------ */

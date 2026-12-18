@@ -48,5 +48,9 @@ jobs:
           find wp-content/plugins/amazonia-vendor-shipping \
                wp-content/plugins/amazonia-mercadopago-split \
                wp-content/plugins/wcfm-ai-assistant \
+               scripts/lib scripts/data scripts/migrations scripts/migrate.php scripts/tests \
                -name '*.php' -print0 \
             | xargs -0 -n1 -P4 php -l
+
+      - name: Tests del categorizador de productos
+        run: php scripts/tests/test-categorizer.php

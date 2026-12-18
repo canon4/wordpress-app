@@ -19,6 +19,10 @@ $tests = array(
 	'test01-input.php',
 	'test02-quota.php',
 	'test03-prompt.php',
+	'test04-shopper-guard.php',
+	'test05-shopper-filter.php',
+	'test06-shopper-limits.php',
+	'test07-shopper-rest.php',
 );
 
 $all_pass = true;

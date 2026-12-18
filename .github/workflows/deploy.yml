@@ -130,3 +130,26 @@ jobs:
             exit 1
           fi
           echo "Smoke test OK."
+
+      # Las migraciones corren al arrancar el contenedor (docker-entrypoint.sh),
+      # no en CI. Este paso solo informa si la línea de resumen apareció en los
+      # logs. No bloquea el despliegue: continue-on-error.
+      - name: Verificar migraciones (no bloqueante)
+        continue-on-error: true
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" bash -se <<'REMOTE'
+          CONTAINER=$(docker ps --filter name=wordpressapp-q42vew-wordpress -q | head -1)
+          if [ -z "$CONTAINER" ]; then
+            echo "Aviso: no se encontró el contenedor de WordPress; no se verifican las migraciones."
+            exit 0
+          fi
+          for intento in $(seq 1 12); do
+            LINEA=$(docker logs --since 10m "$CONTAINER" 2>&1 | grep '\[amz-migrate\] RESUMEN' | tail -n1 || true)
+            if [ -n "$LINEA" ]; then
+              echo "$LINEA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Aviso: no apareció la línea [amz-migrate] RESUMEN en ~60 s (revisar docker logs del contenedor)."
+          REMOTE

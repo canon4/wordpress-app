@@ -1,0 +1,957 @@
+/* Chat IA de compras - Amazonia Market. Todo bajo .amz-ai-chat (no afecta al tema).
+ * z-index 80: por debajo del carrito lateral del tema (90/100) y del menu movil (55/60).
+ * Tipografia: cuerpo "Work Sans"; titulos, nombres, precios y botones "Outfit" (fuentes del tema). */
+
+.amz-ai-chat {
+  --amz-primary: #16a34a;
+  --amz-forest: #1a5c2a;
+  --amz-bg: #f6f8f6;
+  --amz-dark: #102210;
+  --amz-surface: #ffffff;
+  --amz-border: rgba(22, 163, 74, .14);
+  --amz-muted: #4b5563;
+  --amz-wa: #25d366;
+  --amz-grad: linear-gradient(135deg, #16a34a, #1a5c2a);
+  --amz-glow: 0 10px 30px rgba(22, 163, 74, .45);
+  --amz-radius: 1.75rem;
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 80;
+  font-family: "Work Sans", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--amz-dark);
+  text-align: left;
+}
+
+.amz-ai-chat,
+.amz-ai-chat *,
+.amz-ai-chat *::before,
+.amz-ai-chat *::after {
+  box-sizing: border-box;
+}
+
+.amz-ai-chat [hidden] {
+  display: none !important;
+}
+
+/* Los paneles de Leaflet usan z-index 400-1000 y, sin aislar su contexto, se pintaban
+ * por encima del chat. isolation crea un contexto de apilado propio para el mapa, de modo
+ * que sus capas quedan contenidas en él. No subir el z-index del chat: debe quedar bajo el
+ * carrito lateral del tema (90/100). */
+.leaflet-container {
+  isolation: isolate;
+}
+
+/* Blindaje contra estilos globales del tema.
+ * Va en :where() (especificidad 0) para que cualquier regla de clase del chat
+ * (p. ej. .amz-ai-launcher, .amz-ai-title) gane y no quede sin fondo, relleno ni forma. */
+:where(.amz-ai-chat button) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+:where(.amz-ai-chat textarea) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: inherit;
+  cursor: text;
+}
+
+:where(.amz-ai-chat img) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:where(.amz-ai-chat h2, .amz-ai-chat p) {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+:where(.amz-ai-chat a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+.amz-ai-chat :focus-visible {
+  outline: 2px solid var(--amz-primary);
+  outline-offset: 2px;
+}
+
+.amz-ai-chat .material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "liga";
+}
+
+/* Lanzador: pildora con degradado, icono en circulo translucido */
+.amz-ai-launcher {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 3.25rem;
+  padding: .25rem 1.25rem .25rem .25rem;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--amz-grad);
+  color: #fff;
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-weight: 600;
+  font-size: .95rem;
+  letter-spacing: .01em;
+  box-shadow: var(--amz-glow);
+  cursor: pointer;
+}
+
+.amz-ai-launcher:hover {
+  box-shadow: 0 14px 34px rgba(22, 163, 74, .55);
+  filter: brightness(1.06);
+}
+
+.amz-ai-launcher:focus-visible {
+  outline: 3px solid rgba(22, 163, 74, .45);
+  outline-offset: 3px;
+}
+
+/* Anillo de pulso (solo con movimiento permitido, ver bloque al final) */
+.amz-ai-launcher::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  border: 2px solid var(--amz-primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Avatar base de Imama: circulo blanco de 44px con borde blanco */
+.amz-ai-launcher-ico {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+
+.amz-ai-launcher .material-symbols-outlined {
+  color: #fff;
+  font-size: 22px;
+}
+
+.amz-ai-launcher .amz-ai-launcher-ico .material-symbols-outlined {
+  color: var(--amz-primary);
+}
+
+.amz-ai-label {
+  white-space: nowrap;
+}
+
+/* Panel */
+.amz-ai-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  height: 560px;
+  max-width: calc(100vw - 2.5rem);
+  max-height: calc(100vh - 6rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--amz-bg);
+  border: 1px solid var(--amz-border);
+  border-radius: var(--amz-radius);
+  box-shadow: 0 24px 64px rgba(16, 34, 16, .28);
+  overflow: hidden;
+}
+
+/* Cabecera con degradado y circulos decorativos */
+.amz-ai-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: 1rem 1rem 1rem 1.1rem;
+  background: linear-gradient(135deg, var(--amz-forest), var(--amz-primary));
+  color: #fff;
+}
+
+.amz-ai-head::before,
+.amz-ai-head::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, .1);
+  pointer-events: none;
+}
+
+.amz-ai-head::before {
+  width: 9rem;
+  height: 9rem;
+  right: -3rem;
+  top: -4.5rem;
+}
+
+.amz-ai-head::after {
+  width: 5rem;
+  height: 5rem;
+  left: -1.5rem;
+  bottom: -2.5rem;
+}
+
+.amz-ai-head-main {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-width: 0;
+}
+
+.amz-ai-avatar {
+  width: 3rem;
+  height: 3rem;
+  flex: 0 0 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+}
+
+.amz-ai-avatar .material-symbols-outlined {
+  color: var(--amz-primary);
+  font-size: 22px;
+}
+
+.amz-ai-head-text {
+  min-width: 0;
+}
+
+.amz-ai-title {
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.amz-ai-subtitle {
+  margin-top: .1rem;
+  font-size: .76rem;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, .92);
+}
+
+.amz-ai-status {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .15rem;
+  font-size: .72rem;
+  color: rgba(255, 255, 255, .88);
+}
+
+.amz-ai-status-dot {
+  width: .5rem;
+  height: .5rem;
+  flex: 0 0 auto;
+  border-radius: 9999px;
+  background: #86efac;
+}
+
+.amz-ai-head-tools {
+  position: relative;
+  display: flex;
+  gap: .35rem;
+}
+
+.amz-ai-icon-btn {
+  width: 2.1rem;
+  height: 2.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  transition: background .2s ease;
+}
+
+.amz-ai-icon-btn:hover {
+  background: rgba(255, 255, 255, .3);
+}
+
+.amz-ai-icon-btn .material-symbols-outlined {
+  color: #fff;
+  font-size: 19px;
+}
+
+.amz-ai-notice {
+  margin: 0;
+  padding: .4rem 1rem;
+  font-size: 12px;
+  color: var(--amz-forest);
+  background: rgba(22, 163, 74, .08);
+  border-bottom: 1px solid var(--amz-border);
+}
+
+.amz-ai-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem .9rem;
+  display: flex;
+  flex-direction: column;
+  gap: .8rem;
+  background: var(--amz-bg);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 163, 74, .45) transparent;
+}
+
+.amz-ai-log::-webkit-scrollbar {
+  width: 6px;
+}
+
+.amz-ai-log::-webkit-scrollbar-thumb {
+  background: rgba(22, 163, 74, .4);
+  border-radius: 9999px;
+}
+
+/* Mensajes */
+.amz-ai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  max-width: 88%;
+}
+
+.amz-ai-msg--user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.amz-ai-msg--assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.amz-ai-bubble {
+  padding: .65rem .9rem;
+  border-radius: 1.25rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 6px rgba(16, 34, 16, .06);
+}
+
+.amz-ai-msg--user .amz-ai-bubble {
+  background: var(--amz-grad);
+  color: #fff;
+  border-bottom-right-radius: .35rem;
+}
+
+.amz-ai-msg--assistant .amz-ai-bubble {
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  color: var(--amz-dark);
+  border-bottom-left-radius: .35rem;
+}
+
+/* Imama: fotos de la mascota (avatar circular, cuerpo completo del estado vacio) */
+.amz-ai-pose {
+  display: block;
+  max-width: 100%;
+  border-radius: 9999px;
+  object-fit: cover;
+}
+
+.amz-ai-pose--avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.amz-ai-pose--body {
+  width: auto;
+  height: 120px;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.amz-ai-hero {
+  display: flex;
+  justify-content: center;
+  padding-top: .1rem;
+}
+
+/* Mini avatar de 32px junto a cada burbuja del asistente */
+.amz-ai-mini {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  box-shadow: 0 1px 4px rgba(16, 34, 16, .08);
+}
+
+.amz-ai-mini .material-symbols-outlined {
+  color: var(--amz-primary);
+  font-size: 16px;
+}
+
+.amz-ai-bubble-row {
+  display: flex;
+  align-items: flex-end;
+  gap: .45rem;
+  max-width: 100%;
+}
+
+.amz-ai-bubble-row .amz-ai-bubble {
+  min-width: 0;
+}
+
+.amz-ai-typing-row {
+  align-self: flex-start;
+  display: flex;
+  align-items: flex-end;
+  gap: .45rem;
+}
+
+.amz-ai-typing-row .amz-ai-typing {
+  align-self: auto;
+}
+
+.amz-ai-error-row {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  gap: .45rem;
+}
+
+.amz-ai-error-row .amz-ai-error {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: auto;
+}
+
+/* Estado vacio: sugerencias */
+.amz-ai-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  padding-top: .2rem;
+}
+
+.amz-ai-suggest-btn {
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: .8rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--amz-forest);
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  padding: .42rem .9rem;
+  border-radius: 9999px;
+  box-shadow: 0 1px 3px rgba(16, 34, 16, .05);
+}
+
+.amz-ai-suggest-btn:hover {
+  background: rgba(22, 163, 74, .1);
+  border-color: rgba(22, 163, 74, .4);
+}
+
+/* Filtros y enlaces */
+.amz-ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.amz-ai-chip {
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: .25rem .65rem;
+  border-radius: 9999px;
+  background: rgba(22, 163, 74, .1);
+  color: var(--amz-forest);
+}
+
+.amz-ai-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.amz-ai-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .45rem .95rem;
+  border-radius: 9999px;
+  background: var(--amz-grad);
+  color: #fff;
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, .25);
+}
+
+.amz-ai-link--wa {
+  background: var(--amz-wa);
+  box-shadow: 0 4px 12px rgba(37, 211, 102, .3);
+}
+
+.amz-ai-link .material-symbols-outlined {
+  color: #fff;
+  font-size: 16px;
+}
+
+/* Productos */
+.amz-ai-products {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+}
+
+.amz-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+
+.amz-ai-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  color: var(--amz-dark);
+  box-shadow: 0 2px 8px rgba(16, 34, 16, .05);
+}
+
+.amz-ai-media {
+  aspect-ratio: 1 / 1;
+  background: var(--amz-bg);
+  overflow: hidden;
+}
+
+.amz-ai-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Marcador cuando no hay imagen o falla: degradado suave con iniciales */
+.amz-ai-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0 55%, #86efac);
+  color: var(--amz-forest);
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.amz-ai-name {
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--amz-dark);
+  padding: .5rem .6rem 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.amz-ai-price {
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: .9rem;
+  font-weight: 700;
+  color: var(--amz-primary);
+  padding: .15rem .6rem .6rem;
+}
+
+.amz-ai-more {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  font-family: "Outfit", "Work Sans", sans-serif;
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--amz-primary);
+  background: #fff;
+  border: 2px solid var(--amz-primary);
+  border-radius: 9999px;
+  padding: .4rem 1.1rem;
+}
+
+.amz-ai-more:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.amz-ai-empty {
+  font-size: .82rem;
+  color: var(--amz-muted);
+}
+
+/* Indicador y errores */
+.amz-ai-typing {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .7rem .9rem;
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  border-radius: 1.25rem;
+  border-bottom-left-radius: .35rem;
+}
+
+.amz-ai-typing span {
+  width: .45rem;
+  height: .45rem;
+  border-radius: 9999px;
+  background: var(--amz-primary);
+}
+
+.amz-ai-error {
+  margin: 0;
+  align-self: stretch;
+  font-size: .8rem;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 1rem;
+  padding: .55rem .8rem;
+}
+
+/* Formulario: pildora blanca; el anillo de foco va en el contenedor */
+.amz-ai-form {
+  padding: .6rem .7rem .7rem;
+  background: #fff;
+  border-top: 1px solid var(--amz-border);
+}
+
+.amz-ai-field {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .3rem .3rem 1rem;
+  background: #fff;
+  border: 1px solid var(--amz-border);
+  border-radius: 9999px;
+  box-shadow: 0 2px 8px rgba(16, 34, 16, .06);
+}
+
+.amz-ai-field:focus-within {
+  border-color: var(--amz-primary);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, .28);
+}
+
+.amz-ai-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.25rem;
+  max-height: 6.5rem;
+  resize: none;
+  padding: .5rem 0;
+  border: 0;
+  background: transparent;
+  font-family: "Work Sans", sans-serif;
+  font-size: .92rem;
+  line-height: 1.35;
+  color: var(--amz-dark);
+  outline: none;
+}
+
+.amz-ai-input:focus,
+.amz-ai-input:focus-visible {
+  outline: none;
+}
+
+/* El tema carga @tailwindcss/forms: `textarea` y `textarea:focus` (especificidad 0,1,1) ponen
+ * borde de 1px, fondo y un anillo azul #2563eb que ganaban a .amz-ai-input (0,1,0). Aquí se
+ * sube la especificidad (0,3,1) y se anulan borde, sombra y las variables del anillo de Tailwind.
+ * El foco SIGUE siendo visible: lo dibuja el contenedor con :focus-within. */
+.amz-ai-chat textarea.amz-ai-input,
+.amz-ai-chat textarea.amz-ai-input:hover,
+.amz-ai-chat textarea.amz-ai-input:focus,
+.amz-ai-chat textarea.amz-ai-input:focus-visible {
+  border: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-shadow: 0 0 #0000;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.amz-ai-input::placeholder {
+  color: #7c8a7c;
+  opacity: 1;
+}
+
+.amz-ai-send {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--amz-grad);
+  box-shadow: 0 4px 12px rgba(22, 163, 74, .35);
+}
+
+.amz-ai-send .material-symbols-outlined {
+  color: #fff;
+  font-size: 20px;
+}
+
+.amz-ai-send:disabled {
+  opacity: .5;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* Movil: pantalla completa y solo circulo en el lanzador */
+@media (max-width: 639px) {
+  .amz-ai-chat {
+    right: 1rem;
+    bottom: 1rem;
+  }
+
+  .amz-ai-launcher {
+    width: 58px;
+    height: 58px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .amz-ai-label {
+    display: none;
+  }
+
+  .amz-ai-panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .amz-ai-head {
+    padding-top: calc(1rem + env(safe-area-inset-top));
+  }
+
+  .amz-ai-form {
+    padding-bottom: calc(.7rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Movimiento: solo si el usuario no pide reducirlo */
+@media (prefers-reduced-motion: no-preference) {
+  .amz-ai-panel {
+    animation: amz-ai-in .3s ease-out;
+  }
+
+  .amz-ai-msg {
+    animation: amz-ai-msg-in .25s ease-out both;
+  }
+
+  .amz-ai-launcher {
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+    animation: amz-ai-bounce .9s ease 3s 1 backwards;
+  }
+
+  .amz-ai-launcher:hover {
+    transform: translateY(-2px);
+  }
+
+  .amz-ai-launcher::before {
+    animation: amz-ai-pulse 2.4s ease-out infinite;
+  }
+
+  .amz-ai-status-dot {
+    animation: amz-ai-ping 1.8s ease-out infinite;
+  }
+
+  .amz-ai-pose-in {
+    animation: amz-ai-pose-in .2s ease-out;
+  }
+
+  .amz-ai-hero .amz-ai-pose--body {
+    animation: amz-ai-breathe 3.6s ease-in-out infinite;
+  }
+
+  .amz-ai-card {
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+
+  .amz-ai-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(22, 163, 74, .4);
+    box-shadow: 0 10px 24px rgba(22, 163, 74, .22);
+  }
+
+  .amz-ai-img {
+    transition: transform .3s ease;
+  }
+
+  .amz-ai-card:hover .amz-ai-img {
+    transform: scale(1.04);
+  }
+
+  .amz-ai-typing span {
+    animation: amz-ai-dot 1s infinite ease-in-out;
+  }
+
+  .amz-ai-typing span:nth-child(2) {
+    animation-delay: .15s;
+  }
+
+  .amz-ai-typing span:nth-child(3) {
+    animation-delay: .3s;
+  }
+
+  .amz-ai-send,
+  .amz-ai-suggest-btn,
+  .amz-ai-link {
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+  }
+
+  .amz-ai-link:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes amz-ai-in {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes amz-ai-msg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes amz-ai-dot {
+  0%, 80%, 100% { opacity: .3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+@keyframes amz-ai-pulse {
+  0% { transform: scale(1); opacity: .55; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@keyframes amz-ai-bounce {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-10px); }
+  50% { transform: translateY(0); }
+  70% { transform: translateY(-4px); }
+}
+
+@keyframes amz-ai-ping {
+  0% { box-shadow: 0 0 0 0 rgba(134, 239, 172, .7); }
+  70%, 100% { box-shadow: 0 0 0 6px rgba(134, 239, 172, 0); }
+}
+
+@keyframes amz-ai-pose-in {
+  from { opacity: 0; transform: scale(.85); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes amz-ai-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amz-ai-chat,
+  .amz-ai-chat *,
+  .amz-ai-chat *::before,
+  .amz-ai-chat *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
